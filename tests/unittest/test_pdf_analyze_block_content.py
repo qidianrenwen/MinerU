@@ -20,6 +20,7 @@ from mineru.backend.analysis.pdf.text.native import (
     POST_OCR_FALLBACK_CONTENT_KEY,
     POST_OCR_FALLBACK_SCORE_KEY,
 )
+from mineru.backend.line_layout import MINERU_LINE_LAYOUT_PRIVATE_KEY
 from mineru.backend.postprocess import document as postprocess_document
 from mineru.integrations.docvortex import build_metadata
 from mineru.types import RAW_ALGORITHM, RAW_CAPTION, RAW_FOOTNOTE, BlockType, ContentType, MiddleJson, ModelJson
@@ -534,12 +535,13 @@ def test_empty_index_content_preserves_grouped_line_breaks() -> None:
         (100.0, 100.0),
     )
 
-    assert block == {
+    assert {key: value for key, value in block.items() if key != MINERU_LINE_LAYOUT_PRIVATE_KEY} == {
         "type": BlockType.INDEX,
         "bbox": [0.1, 0.2, 0.9, 0.8],
         "angle": 0,
         "content": "第一行\n第二行",
     }
+    assert block[MINERU_LINE_LAYOUT_PRIVATE_KEY]["lines"][0]["text"] == "第一行"
 
 
 def test_text_content_keeps_natural_paragraph_joining() -> None:

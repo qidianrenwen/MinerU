@@ -20,6 +20,7 @@ from ..snapshots import PageSnapshotCache, get_page_snapshot_entry, get_page_uni
 from .....model.ocr.image import rotate_vertical_crop_if_needed
 from .....model.ocr.results import OcrConfidence
 from .....types import BBox, BlockType, ContentType
+from ....line_layout import MINERU_LINE_LAYOUT_PRIVATE_KEY
 from ..constants import (
     CODE_CONTENT_BLOCK_TYPES,
     LINE_METADATA_BLOCK_TYPES,
@@ -508,6 +509,42 @@ def _build_ocr_det_line_items(lines: list[_AnalyzeLine], page_size: tuple[float,
     return line_items
 
 
+def _build_line_layout_lines(
+    lines: list[_AnalyzeLine],
+    page_size: tuple[float, float],
+    block_type: str,
+) -> list[dict[str, Any]]:
+    """将 Analyze 私有行转换为带文本、公式与 span 几何的行级详情。"""
+    line_items: list[dict[str, Any]] = []
+    for line in lines:
+        parts = _line_content_parts(line)
+        if not parts:
+            continue
+        normalized_bbox = _page_bbox_to_unit_bbox(line.bbox, page_size)
+        if normalized_bbox is None:
+            continue
+        spans: list[dict[str, Any]] = []
+        for span_type, content, span_bbox in parts:
+            span_item: dict[str, Any] = {"type": span_type, "content": content}
+            try:
+                normalized_span_bbox = _page_bbox_to_unit_bbox(span_bbox, page_size)
+            except (TypeError, ValueError):
+                normalized_span_bbox = None
+            if normalized_span_bbox is not None:
+                span_item["bbox"] = normalized_span_bbox
+            spans.append(span_item)
+        line_items.append(
+            {
+                "bbox": normalized_bbox,
+                "text": " ".join(content for _, content, _ in parts),
+                "vertical": bool(line.is_vertical),
+                "spans": spans,
+                "block_type": block_type,
+            }
+        )
+    return line_items
+
+
 def _apply_block_content_and_line_metadata(
     page_model_list: list[dict[str, Any]],
     block_lines: dict[int, list[_AnalyzeLine]],
@@ -516,6 +553,7 @@ def _apply_block_content_and_line_metadata(
     """将组行结果回填到 block，并为正文、视觉标题和视觉脚注保存行框。"""
     for block_item in page_model_list:
         block_type = str(block_item.get("type") or block_item.get("label") or "")
+        block_item.pop(MINERU_LINE_LAYOUT_PRIVATE_KEY, None)
         if block_type in LINE_METADATA_BLOCK_TYPES:
             block_item["lines"] = []
         else:
@@ -533,6 +571,13 @@ def _apply_block_content_and_line_metadata(
 
         if block_type in LINE_METADATA_BLOCK_TYPES:
             block_item["lines"] = _build_ocr_det_line_items(lines, page_size)
+
+        line_layout = _build_line_layout_lines(lines, page_size, block_type)
+        if line_layout:
+            block_item[MINERU_LINE_LAYOUT_PRIVATE_KEY] = {
+                "page_size": [float(page_size[0]), float(page_size[1])],
+                "lines": line_layout,
+            }
 
 
 def _fill_window_block_content_and_lines(

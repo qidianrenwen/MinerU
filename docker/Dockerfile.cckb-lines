@@ -1,0 +1,35 @@
+# 基于现有 mineru-ocr:4.4.6 镜像叠加行级 bbox + 行级文本补丁。
+# 不改动运行中的容器，也不重建模型权重；仅在维护窗口用于构建/替换镜像。
+#
+# 在仓库根目录构建：
+#   docker build -f docker/Dockerfile.cckb-lines -t mineru-ocr:4.4.6-lines .
+# 或指定基础镜像：
+#   docker build --build-arg BASE_IMAGE=mineru-ocr:4.4.6 \
+#     -f docker/Dockerfile.cckb-lines -t mineru-ocr:4.4.6-lines .
+#
+# 替代方案（不 COPY 文件，直接从公开 fork 安装同一提交）：
+#   python -m pip install --no-deps --force-reinstall \
+#     "git+https://github.com/qidianrenwen/MinerU@cckb/line-bbox"
+#
+# 构建后烟雾测试（不会启动或重启服务）：
+#   docker run --rm --network none --entrypoint python mineru-ocr:4.4.6-lines -c \
+#     "from mineru.backend.line_layout import MINERU_LINE_LAYOUT_EXTENSION, collect_line_layout_extension; \
+#      assert MINERU_LINE_LAYOUT_EXTENSION == 'mineru_line_layout'; \
+#      assert collect_line_layout_extension([]) is None; print('cckb line layout patch ready')"
+#
+# 仓库单元测试（需开发环境已安装 docvortex/pytest）：
+#   python -m pytest -q tests/unittest/test_pdf_line_layout_extension.py \
+#     tests/unittest/test_pdf_analyze_block_content.py \
+#     tests/unittest/test_docvortex_protocol.py \
+#     tests/unittest/test_structured_content_render.py
+
+ARG BASE_IMAGE=mineru-ocr:4.4.6
+FROM ${BASE_IMAGE}
+
+ARG MINERU_SITE_PACKAGES=/usr/local/lib/python3.12/site-packages
+
+COPY mineru/backend/line_layout.py ${MINERU_SITE_PACKAGES}/mineru/backend/line_layout.py
+COPY mineru/backend/analyze.py ${MINERU_SITE_PACKAGES}/mineru/backend/analyze.py
+COPY mineru/backend/analysis/pdf/text/content.py ${MINERU_SITE_PACKAGES}/mineru/backend/analysis/pdf/text/content.py
+
+RUN python -c "from mineru.backend.line_layout import MINERU_LINE_LAYOUT_EXTENSION, collect_line_layout_extension; assert MINERU_LINE_LAYOUT_EXTENSION == 'mineru_line_layout'; assert collect_line_layout_extension([]) is None"

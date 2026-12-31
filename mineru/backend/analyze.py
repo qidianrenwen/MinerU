@@ -16,6 +16,7 @@ from ..utils.async_utils import run_sync
 from ..utils.logger import configure_global_log_level
 from ..version import __version__ as mineru_version
 from .analysis.contracts import AnalysisResult, AnalyzeEffort, OfficeSuffix, ParseMode
+from .line_layout import MINERU_LINE_LAYOUT_EXTENSION, collect_line_layout_extension
 
 _SUPPORTED_ANALYZE_EFFORTS = {"flash", "medium", "high", "xhigh"}
 
@@ -164,6 +165,9 @@ def _build_model_json(
         from docvortex.document.pdf.layout import LAYOUT_EXTENSION, remap_layout_geometry
 
         extensions[LAYOUT_EXTENSION] = remap_layout_geometry(result.layout_geometry, page_index_map)
+    line_layout = collect_line_layout_extension(result.model_list, page_index_map)
+    if line_layout is not None:
+        extensions[MINERU_LINE_LAYOUT_EXTENSION] = line_layout
     return ModelJson(
         pages=result.model_list,
         page_index_map=page_index_map or [],
